@@ -18,6 +18,7 @@ import {
   Camera,
   useCameraPermission,
   useCameraDevice,
+  usePhotoOutput,
 } from "react-native-vision-camera";
 import Geolocation from "react-native-geolocation-service";
 import Ionicons from "react-native-vector-icons/Ionicons";
@@ -29,6 +30,7 @@ export const AttendanceScreen = ({ navigation }: any) => {
   const { hasPermission: hasCamPermission, requestPermission: requestCamPermission } =
     useCameraPermission();
   const device = useCameraDevice("front");
+  const photoOutput = usePhotoOutput({ qualityPrioritization: "balanced" });
 
   const [location, setLocation] = useState<{ latitude: number; longitude: number } | null>(null);
   const [address, setAddress] = useState<string>("-");
@@ -100,19 +102,18 @@ export const AttendanceScreen = ({ navigation }: any) => {
   };
 
   const takePicture = async () => {
-    if (cameraRef.current) {
-      try {
-        const photoData = await cameraRef.current.takePhoto({ quality: 70 });
-        if (photoData?.path) {
-          setPhoto(`file://${photoData.path}`);
-          setIsCameraOpen(false);
-        } else {
-          Alert.alert("Error", "Gagal: URI foto kosong.");
-        }
-      } catch (error) {
-        console.error("CAPTURE ERROR:", error);
-        Alert.alert("Error", "Gagal mengambil foto. Pastikan wajah terlihat.");
+    try {
+      // VisionCamera v5 (Nitro): capture lewat photoOutput, bukan camera ref
+      const photoFile = await photoOutput.capturePhotoToFile({}, {});
+      if (photoFile?.filePath) {
+        setPhoto(`file://${photoFile.filePath}`);
+        setIsCameraOpen(false);
+      } else {
+        Alert.alert("Error", "Gagal: path foto kosong.");
       }
+    } catch (error: any) {
+      console.error("CAPTURE ERROR:", error);
+      Alert.alert("Error", `Gagal mengambil foto: ${error?.message || error}`);
     }
   };
 
@@ -143,34 +144,30 @@ export const AttendanceScreen = ({ navigation }: any) => {
     return (
       <View style={styles.cameraContainer}>
         <StatusBar hidden />
+        {/* Camera sebagai layer dasar (absolute fill) */}
         <Camera
-          style={{ flex: 1 }}
+          style={StyleSheet.absoluteFill}
           device={device}
           isActive={true}
           ref={cameraRef}
-          photo={true}
-        >
-          <SafeAreaView style={styles.cameraOverlay}>
-            <TouchableOpacity
-              style={styles.closeCameraBtn}
-              onPress={() => setIsCameraOpen(false)}
-            >
-              <Ionicons name="close" size={30} color="#fff" />
-            </TouchableOpacity>
+          outputs={[photoOutput]}
+        />
+        {/* Overlay sebagai SIBLING di atas Camera — bukan child */}
+        <SafeAreaView style={styles.cameraOverlay} pointerEvents="box-none">
+          <TouchableOpacity
+            style={styles.closeCameraBtn}
+            onPress={() => setIsCameraOpen(false)}
+          >
+            <Ionicons name="close" size={30} color="#fff" />
+          </TouchableOpacity>
 
-            <View style={styles.shutterArea}>
-              <Text style={styles.cameraHint}>
-                Pastikan wajah terlihat jelas
-              </Text>
-              <TouchableOpacity
-                style={styles.shutterBtn}
-                onPress={takePicture}
-              >
-                <View style={styles.shutterInner} />
-              </TouchableOpacity>
-            </View>
-          </SafeAreaView>
-        </Camera>
+          <View style={styles.shutterArea}>
+            <Text style={styles.cameraHint}>Pastikan wajah terlihat jelas</Text>
+            <TouchableOpacity style={styles.shutterBtn} onPress={takePicture}>
+              <View style={styles.shutterInner} />
+            </TouchableOpacity>
+          </View>
+        </SafeAreaView>
       </View>
     );
   }
@@ -393,7 +390,14 @@ const styles = StyleSheet.create({
     bottom: 0,
     zIndex: 999,
   },
-  cameraOverlay: { flex: 1, justifyContent: "space-between" },
+  cameraOverlay: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    justifyContent: "space-between",
+  },
   closeCameraBtn: {
     alignSelf: "flex-start",
     marginLeft: 20,
