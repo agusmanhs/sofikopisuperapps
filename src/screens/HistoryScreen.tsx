@@ -13,9 +13,9 @@ import {
   Dimensions,
   StatusBar,
 } from "react-native";
-import LinearGradient from "react-native-linear-gradient";
 import Ionicons from "react-native-vector-icons/Ionicons";
 import { COLORS } from "../constants/colors";
+import { AppHeader } from "../components/AppHeader";
 import { tokenService } from "../services/tokenService";
 import { authService } from "../services/authService";
 import { AbsensiRecord } from "../types/api";
@@ -35,13 +35,6 @@ export const HistoryScreen = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [selectedPhoto, setSelectedPhoto] = useState<PhotoPreview | null>(null);
-
-  // LOGIC TANGGAL UNTUK HEADER
-  const now = new Date();
-  const currentMonth = now.toLocaleDateString("id-ID", {
-    month: "long",
-    year: "numeric",
-  });
 
   useEffect(() => {
     fetchHistory();
@@ -203,32 +196,9 @@ export const HistoryScreen = () => {
 
   return (
     <View style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor={COLORS.primary} />
+      <StatusBar barStyle="light-content" backgroundColor="transparent" translucent />
 
-      {/* --- HEADER GRADIENT BARU --- */}
-      <View style={styles.headerContainer}>
-        <LinearGradient
-          colors={COLORS.primaryGradient}
-          style={styles.headerGradient}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-        >
-          <View style={styles.headerContent}>
-            <View>
-              <Text style={styles.headerTitle}>Riwayat Absensi</Text>
-              <Text style={styles.headerSubtitle}>Periode {currentMonth}</Text>
-            </View>
-
-            {/* Dekorasi Icon Transparan */}
-            <Ionicons
-              name="calendar"
-              size={80}
-              color="rgba(255,255,255,0.15)"
-              style={styles.headerIconDecoration}
-            />
-          </View>
-        </LinearGradient>
-      </View>
+      <AppHeader title="Riwayat Absensi" />
 
       {/* --- MODAL FOTO --- */}
       <Modal visible={!!selectedPhoto} transparent={true} animationType="fade">
@@ -319,44 +289,6 @@ export const HistoryScreen = () => {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#F2F5F9" },
-
-  // HEADER STYLES (NEW)
-  headerContainer: {
-    height: 140, // Tinggi Header
-    zIndex: 1,
-  },
-  headerGradient: {
-    flex: 1,
-    paddingHorizontal: 24,
-    paddingTop: 50, // Untuk Status Bar
-    borderBottomLeftRadius: 30, // Lengkungan
-    borderBottomRightRadius: 30,
-    justifyContent: "center",
-    position: "relative",
-  },
-  headerContent: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 20,
-  },
-  headerTitle: {
-    fontSize: 24,
-    fontWeight: "bold",
-    color: "#fff",
-    marginBottom: 4,
-  },
-  headerSubtitle: {
-    fontSize: 14,
-    color: "rgba(255,255,255,0.8)",
-    fontWeight: "500",
-  },
-  headerIconDecoration: {
-    position: "absolute",
-    right: -10,
-    bottom: -30,
-    transform: [{ rotate: "-15deg" }], // Miringkan icon agar estetik
-  },
 
   // LIST CONTENT
   listContent: {

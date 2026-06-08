@@ -14,7 +14,8 @@ const TOP_INSET = initialWindowMetrics?.insets.top ?? 47;
 
 type Props = {
   title: string;
-  onBack: () => void;
+  /** Opsional — kalau tidak diberikan (mis. di tab screen), tombol back disembunyikan */
+  onBack?: () => void;
   /** Konten tambahan di bawah title (tab filter, subtitle, dll) */
   children?: React.ReactNode;
   /** Override tinggi default jika ada konten tambahan */
@@ -31,9 +32,13 @@ export const AppHeader = ({ title, onBack, children, extraHeight = 0 }: Props) =
     />
     <View style={styles.decor} />
     <View style={styles.row}>
-      <TouchableOpacity style={styles.backBtn} onPress={onBack} activeOpacity={0.7}>
-        <Ionicons name="arrow-back" size={24} color="#fff" />
-      </TouchableOpacity>
+      {onBack ? (
+        <TouchableOpacity style={styles.backBtn} onPress={onBack} activeOpacity={0.7}>
+          <Ionicons name="arrow-back" size={24} color="#fff" />
+        </TouchableOpacity>
+      ) : (
+        <View style={{ width: 40 }} />
+      )}
       <Text style={styles.title}>{title}</Text>
       <View style={{ width: 40 }} />
     </View>
