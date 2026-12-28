@@ -535,8 +535,24 @@ const NewsDetailModal = ({
   onClose: () => void;
 }) => {
   const [imgError, setImgError] = useState(false);
+  const [aspect, setAspect] = useState(16 / 9); // rasio default sebelum gambar dimuat
+  const imgUrl = item ? resolveMediaUrl(item.gambar_url) : null;
+
+  useEffect(() => {
+    setImgError(false);
+    setAspect(16 / 9);
+    if (imgUrl) {
+      Image.getSize(
+        imgUrl,
+        (w, h) => {
+          if (h > 0) setAspect(w / h); // tinggi mengikuti rasio asli → gambar tampil penuh
+        },
+        () => setImgError(true)
+      );
+    }
+  }, [imgUrl]);
+
   if (!item) return null;
-  const imgUrl = resolveMediaUrl(item.gambar_url);
   const showImage = imgUrl && !imgError;
 
   return (
@@ -562,11 +578,12 @@ const NewsDetailModal = ({
             {showImage ? (
               <Image
                 source={{ uri: imgUrl }}
-                style={styles.modalImage}
+                style={[styles.modalImage, { aspectRatio: aspect }]}
+                resizeMode="contain"
                 onError={() => setImgError(true)}
               />
             ) : (
-              <View style={[styles.modalImage, styles.modalImagePlaceholder]}>
+              <View style={[styles.modalImage, styles.modalImagePlaceholder, { height: 190 }]}>
                 <Ionicons name="newspaper-outline" size={48} color="#fff" />
               </View>
             )}
@@ -966,7 +983,6 @@ const styles = StyleSheet.create({
   },
   modalImage: {
     width: "100%",
-    height: 190,
     backgroundColor: "#eee",
   },
   modalImagePlaceholder: {
