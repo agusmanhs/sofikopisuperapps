@@ -23,6 +23,15 @@ import {
 import Geolocation from "react-native-geolocation-service";
 import Ionicons from "react-native-vector-icons/Ionicons";
 import { COLORS } from "../constants/colors";
+import { authService } from "../services/authService";
+import { tokenService } from "../services/tokenService";
+
+const getTodayDateString = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
+    d.getDate()
+  ).padStart(2, "0")}`;
+};
 
 const { width, height } = Dimensions.get("window");
 
@@ -40,6 +49,10 @@ export const AttendanceScreen = ({ navigation }: any) => {
   const [loadingLocation, setLoadingLocation] = useState(false);
   const [sending, setSending] = useState(false);
 
+  // Status absensi: tentukan masuk / pulang / selesai
+  const [shiftId, setShiftId] = useState<number | null>(null);
+  const [mode, setMode] = useState<"loading" | "masuk" | "pulang" | "done">("loading");
+
   const cameraRef = useRef<Camera>(null);
 
   useEffect(() => {
@@ -49,6 +62,32 @@ export const AttendanceScreen = ({ navigation }: any) => {
       }
     })();
   }, [hasCamPermission]);
+
+  useEffect(() => {
+    fetchStatus();
+  }, []);
+
+  const fetchStatus = async () => {
+    try {
+      const token = await tokenService.getToken();
+      if (!token) return;
+      const res = await authService.getProfile(token);
+      setShiftId(res.data.pegawai?.shift?.id ?? null);
+
+      const today = getTodayDateString();
+      const history = (res.data as any).absensi_history || [];
+      const rec = history.find((r: any) => r.tanggal === today);
+
+      if (!rec || !rec.jam_masuk) setMode("masuk");
+      else if (!rec.jam_pulang) setMode("pulang");
+      else setMode("done");
+    } catch (e) {
+      console.error("Status absensi error:", e);
+      setMode("masuk"); // fallback
+    }
+  };
+
+  const modeLabel = mode === "pulang" ? "Absen Pulang" : "Absen Masuk";
 
   const handleGetLocation = async () => {
     setLoadingLocation(true);
@@ -117,18 +156,47 @@ export const AttendanceScreen = ({ navigation }: any) => {
     }
   };
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
     if (!photo || !location) {
       Alert.alert("Peringatan", "Lengkapi data foto dan lokasi.");
       return;
     }
+    if (mode === "masuk" && !shiftId) {
+      Alert.alert("Error", "Shift tidak ditemukan untuk akun Anda. Hubungi admin.");
+      return;
+    }
+
     setSending(true);
-    setTimeout(() => {
-      setSending(false);
-      Alert.alert("Sukses", "Absensi berhasil dikirim!", [
+    try {
+      const token = await tokenService.getToken();
+      if (!token) throw new Error("Sesi habis, silakan login ulang.");
+
+      const foto = { uri: photo, type: "image/jpeg", name: "absensi.jpg" };
+
+      if (mode === "pulang") {
+        await authService.absenPulang(token, {
+          shiftId: shiftId ?? undefined,
+          latitude: location.latitude,
+          longitude: location.longitude,
+          foto,
+        });
+      } else {
+        await authService.absenMasuk(token, {
+          shiftId: shiftId!,
+          latitude: location.latitude,
+          longitude: location.longitude,
+          foto,
+        });
+      }
+
+      Alert.alert("Sukses", `${modeLabel} berhasil disimpan!`, [
         { text: "OK", onPress: () => navigation.goBack() },
       ]);
-    }, 2000);
+    } catch (e: any) {
+      Alert.alert("Gagal", e?.message || "Terjadi kesalahan saat menyimpan absensi.");
+    } finally {
+      setSending(false);
+    }
   };
 
   if (isCameraOpen) {
@@ -183,7 +251,9 @@ export const AttendanceScreen = ({ navigation }: any) => {
         >
           <Ionicons name="arrow-back" size={24} color={COLORS.text} />
         </TouchableOpacity>
-        <Text style={styles.headerTitle}>Form Absensi</Text>
+        <Text style={styles.headerTitle}>
+          {mode === "loading" ? "Form Absensi" : modeLabel}
+        </Text>
         <View style={{ width: 24 }} />
       </View>
 
@@ -258,28 +328,40 @@ export const AttendanceScreen = ({ navigation }: any) => {
         </View>
 
         <View style={styles.footerSpace}>
-          <TouchableOpacity
-            style={[
-              styles.submitBtn,
-              (!photo || !location || sending) && styles.disabledBtn,
-            ]}
-            onPress={handleSubmit}
-            disabled={!photo || !location || sending}
-          >
-            {sending ? (
-              <ActivityIndicator color="#fff" />
-            ) : (
-              <>
-                <Ionicons
-                  name="send"
-                  size={20}
-                  color="#fff"
-                  style={{ marginRight: 10 }}
-                />
-                <Text style={styles.submitText}>KIRIM ABSENSI SEKARANG</Text>
-              </>
-            )}
-          </TouchableOpacity>
+          {mode === "done" ? (
+            <View style={styles.doneBox}>
+              <Ionicons name="checkmark-circle" size={22} color={COLORS.success} />
+              <Text style={styles.doneText}>
+                Absensi hari ini sudah lengkap (masuk & pulang).
+              </Text>
+            </View>
+          ) : (
+            <TouchableOpacity
+              style={[
+                styles.submitBtn,
+                (!photo || !location || sending || mode === "loading") &&
+                  styles.disabledBtn,
+              ]}
+              onPress={handleSubmit}
+              disabled={!photo || !location || sending || mode === "loading"}
+            >
+              {sending ? (
+                <ActivityIndicator color="#fff" />
+              ) : (
+                <>
+                  <Ionicons
+                    name="send"
+                    size={20}
+                    color="#fff"
+                    style={{ marginRight: 10 }}
+                  />
+                  <Text style={styles.submitText}>
+                    KIRIM {modeLabel.toUpperCase()}
+                  </Text>
+                </>
+              )}
+            </TouchableOpacity>
+          )}
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -379,6 +461,17 @@ const styles = StyleSheet.create({
   },
   disabledBtn: { backgroundColor: "#ccc", shadowOpacity: 0, elevation: 0 },
   submitText: { color: "#fff", fontSize: 16, fontWeight: "bold" },
+  doneBox: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    backgroundColor: "#E8F5E9",
+    borderRadius: 12,
+    paddingVertical: 16,
+    paddingHorizontal: 16,
+  },
+  doneText: { color: "#2E7D32", fontSize: 13, fontWeight: "600", flexShrink: 1 },
 
   cameraContainer: {
     flex: 1,

@@ -255,6 +255,49 @@ export const authService = {
     return result;
   },
 
+  absenMasuk: async (
+    token: string,
+    data: { shiftId: number; latitude: number; longitude: number; foto: { uri: string; type: string; name: string } }
+  ): Promise<{ success: boolean; message: string; data: any }> => {
+    const formData = new FormData();
+    formData.append("shift_id", String(data.shiftId));
+    formData.append("latitude", String(data.latitude));
+    formData.append("longitude", String(data.longitude));
+    formData.append("device", "Mobile App");
+    formData.append("foto", data.foto as any);
+
+    const response = await fetch(`${API_BASE_URL}/absensi/masuk`, {
+      method: "POST",
+      headers: { Accept: "application/json", Authorization: `Bearer ${token}` },
+      body: formData,
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.message || "Gagal absen masuk");
+    return result;
+  },
+
+  absenPulang: async (
+    token: string,
+    data: { shiftId?: number; latitude: number; longitude: number; foto: { uri: string; type: string; name: string }; keterangan?: string }
+  ): Promise<{ success: boolean; message: string; data: any }> => {
+    const formData = new FormData();
+    if (data.shiftId) formData.append("shift_id", String(data.shiftId));
+    formData.append("latitude", String(data.latitude));
+    formData.append("longitude", String(data.longitude));
+    formData.append("device", "Mobile App");
+    if (data.keterangan) formData.append("keterangan", data.keterangan);
+    formData.append("foto", data.foto as any);
+
+    const response = await fetch(`${API_BASE_URL}/absensi/pulang`, {
+      method: "POST",
+      headers: { Accept: "application/json", Authorization: `Bearer ${token}` },
+      body: formData,
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.message || "Gagal absen pulang");
+    return result;
+  },
+
   getHistory: async (token: string): Promise<HistoryResponse> => {
     try {
       // Kita panggil endpoint history
