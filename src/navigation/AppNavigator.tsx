@@ -39,7 +39,7 @@ export const AppNavigator = () => {
           options={{ headerShown: false }}
         />
         <Stack.Group
-          screenOptions={{ presentation: "modal", headerShown: false }}
+          screenOptions={{ presentation: "fullScreenModal", headerShown: false }}
         >
           <Stack.Screen name="Attendance" component={AttendanceScreen} />
         </Stack.Group>

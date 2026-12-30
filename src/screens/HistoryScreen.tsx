@@ -153,7 +153,7 @@ export const HistoryScreen = () => {
             <View style={styles.rowBetween}>
               <View>
                 <Text style={styles.labelTime}>Jam Masuk</Text>
-                <Text style={styles.timeValue}>{item.jam_masuk} WIB</Text>
+                <Text style={styles.timeValue}>{item.jam_masuk || "--:--"} WITA</Text>
               </View>
               <PhotoButton url={item.foto_masuk_url} type="Masuk" item={item} />
             </View>
@@ -180,7 +180,7 @@ export const HistoryScreen = () => {
               <View>
                 <Text style={styles.labelTime}>Jam Pulang</Text>
                 <Text style={styles.timeValue}>
-                  {item.jam_pulang || "--:--"} WIB
+                  {item.jam_pulang || "--:--"} WITA
                 </Text>
               </View>
               <PhotoButton
@@ -271,7 +271,7 @@ export const HistoryScreen = () => {
                   JAM {selectedPhoto?.type.toUpperCase()}
                 </Text>
                 <Text style={[styles.frameValue, { color: COLORS.primary }]}>
-                  {selectedPhoto?.time} WIB
+                  {selectedPhoto?.time} WITA
                 </Text>
               </View>
             </View>

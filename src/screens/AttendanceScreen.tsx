@@ -22,9 +22,11 @@ import {
   usePhotoOutput,
   CommonResolutions,
 } from "react-native-vision-camera";
+import { initialWindowMetrics } from "react-native-safe-area-context";
 import Geolocation from "react-native-geolocation-service";
 import Ionicons from "react-native-vector-icons/Ionicons";
 import { COLORS } from "../constants/colors";
+import { AppHeader } from "../components/AppHeader";
 import { authService } from "../services/authService";
 import { tokenService } from "../services/tokenService";
 import { Shift } from "../types/api";
@@ -276,21 +278,13 @@ export const AttendanceScreen = ({ navigation }: any) => {
   }
 
   return (
-    <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="dark-content" />
+    <View style={styles.container}>
+      <StatusBar barStyle="light-content" backgroundColor="transparent" translucent />
 
-      <View style={styles.header}>
-        <TouchableOpacity
-          onPress={() => navigation.goBack()}
-          style={styles.backButton}
-        >
-          <Ionicons name="arrow-back" size={24} color={COLORS.text} />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle}>
-          {mode === "loading" ? "Form Absensi" : modeLabel}
-        </Text>
-        <View style={{ width: 24 }} />
-      </View>
+      <AppHeader
+        title={mode === "loading" ? "Form Absensi" : modeLabel}
+        onBack={() => navigation.goBack()}
+      />
 
       <ScrollView
         contentContainerStyle={styles.scrollContent}
@@ -428,24 +422,13 @@ export const AttendanceScreen = ({ navigation }: any) => {
           )}
         </View>
       </ScrollView>
-    </SafeAreaView>
+    </View>
   );
 };
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: "#F2F5F9" },
   scrollContent: { padding: 20 },
-
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    backgroundColor: "#fff",
-    padding: 15,
-    elevation: 2,
-  },
-  backButton: { padding: 5 },
-  headerTitle: { fontSize: 18, fontWeight: "bold", color: COLORS.text },
 
   card: {
     backgroundColor: "#fff",
@@ -569,7 +552,8 @@ const styles = StyleSheet.create({
   closeCameraBtn: {
     alignSelf: "flex-start",
     marginLeft: 20,
-    marginTop: 20,
+    // SafeAreaView tidak berlaku di Android: turunkan dari area status bar agar bisa disentuh
+    marginTop: Platform.OS === "android" ? (initialWindowMetrics?.insets.top ?? 24) + 12 : 20,
     backgroundColor: "rgba(0,0,0,0.5)",
     borderRadius: 20,
     padding: 5,
