@@ -13,18 +13,21 @@ import {
   StatusBar,
   PermissionsAndroid,
   Platform,
+  TextInput,
 } from "react-native";
 import {
   Camera,
   useCameraPermission,
   useCameraDevice,
   usePhotoOutput,
+  CommonResolutions,
 } from "react-native-vision-camera";
 import Geolocation from "react-native-geolocation-service";
 import Ionicons from "react-native-vector-icons/Ionicons";
 import { COLORS } from "../constants/colors";
 import { authService } from "../services/authService";
 import { tokenService } from "../services/tokenService";
+import { Shift } from "../types/api";
 
 const getTodayDateString = () => {
   const d = new Date();
@@ -33,13 +36,29 @@ const getTodayDateString = () => {
   ).padStart(2, "0")}`;
 };
 
+// Perkiraan di sisi app; keputusan akhir tetap di server.
+// Shift lintas hari (mis. 20:00 - 04:00) dilewati karena tidak bisa dibandingkan dari jam saja.
+const isBeforeJamPulang = (shift: Shift | null) => {
+  if (!shift?.jam_pulang || shift.jam_pulang <= shift.jam_masuk) return false;
+  const d = new Date();
+  const now = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  return now < shift.jam_pulang.slice(0, 5);
+};
+
 const { width, height } = Dimensions.get("window");
 
 export const AttendanceScreen = ({ navigation }: any) => {
   const { hasPermission: hasCamPermission, requestPermission: requestCamPermission } =
     useCameraPermission();
   const device = useCameraDevice("front");
-  const photoOutput = usePhotoOutput({ qualityPrioritization: "balanced" });
+  // Wajib JPEG: default iOS adalah HEIC, yang ditolak validasi "image" di server.
+  // Resolusi dibatasi agar ukuran file di bawah batas upload server (2 MB).
+  const photoOutput = usePhotoOutput({
+    containerFormat: "jpeg",
+    targetResolution: CommonResolutions.FHD_4_3,
+    quality: 0.8,
+    qualityPrioritization: "balanced",
+  });
 
   const [location, setLocation] = useState<{ latitude: number; longitude: number } | null>(null);
   const [address, setAddress] = useState<string>("-");
@@ -50,8 +69,14 @@ export const AttendanceScreen = ({ navigation }: any) => {
   const [sending, setSending] = useState(false);
 
   // Status absensi: tentukan masuk / pulang / selesai
-  const [shiftId, setShiftId] = useState<number | null>(null);
+  const [shift, setShift] = useState<Shift | null>(null);
+  const shiftId = shift?.id ?? null;
   const [mode, setMode] = useState<"loading" | "masuk" | "pulang" | "done">("loading");
+
+  // Alasan wajib diisi jika pulang sebelum jam shift
+  const [alasan, setAlasan] = useState("");
+  const [serverMintaAlasan, setServerMintaAlasan] = useState(false);
+  const perluAlasan = mode === "pulang" && (serverMintaAlasan || isBeforeJamPulang(shift));
 
   const cameraRef = useRef<Camera>(null);
 
@@ -72,7 +97,7 @@ export const AttendanceScreen = ({ navigation }: any) => {
       const token = await tokenService.getToken();
       if (!token) return;
       const res = await authService.getProfile(token);
-      setShiftId(res.data.pegawai?.shift?.id ?? null);
+      setShift(res.data.pegawai?.shift ?? null);
 
       const today = getTodayDateString();
       const history = (res.data as any).absensi_history || [];
@@ -166,6 +191,11 @@ export const AttendanceScreen = ({ navigation }: any) => {
       return;
     }
 
+    if (perluAlasan && !alasan.trim()) {
+      Alert.alert("Alasan belum diisi", "Tuliskan alasan pulang lebih awal terlebih dahulu.");
+      return;
+    }
+
     setSending(true);
     try {
       const token = await tokenService.getToken();
@@ -179,6 +209,7 @@ export const AttendanceScreen = ({ navigation }: any) => {
           latitude: location.latitude,
           longitude: location.longitude,
           foto,
+          keterangan: perluAlasan ? alasan.trim() : undefined,
         });
       } else {
         await authService.absenMasuk(token, {
@@ -193,6 +224,10 @@ export const AttendanceScreen = ({ navigation }: any) => {
         { text: "OK", onPress: () => navigation.goBack() },
       ]);
     } catch (e: any) {
+      // Server menolak karena pulang lebih awal → tampilkan form alasan
+      if (mode === "pulang" && /pulang lebih awal/i.test(e?.message ?? "")) {
+        setServerMintaAlasan(true);
+      }
       Alert.alert("Gagal", e?.message || "Terjadi kesalahan saat menyimpan absensi.");
     } finally {
       setSending(false);
@@ -257,7 +292,11 @@ export const AttendanceScreen = ({ navigation }: any) => {
         <View style={{ width: 24 }} />
       </View>
 
-      <ScrollView contentContainerStyle={styles.scrollContent}>
+      <ScrollView
+        contentContainerStyle={styles.scrollContent}
+        keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
+      >
         <View style={styles.card}>
           <View style={styles.cardTitleRow}>
             <Ionicons name="location-outline" size={20} color={COLORS.primary} />
@@ -326,6 +365,31 @@ export const AttendanceScreen = ({ navigation }: any) => {
             </Text>
           </TouchableOpacity>
         </View>
+
+        {perluAlasan && (
+          <View style={styles.card}>
+            <View style={styles.cardTitleRow}>
+              <Ionicons name="create-outline" size={20} color={COLORS.primary} />
+              <Text style={styles.cardTitle}>Alasan Pulang Lebih Awal</Text>
+            </View>
+            <Text style={styles.alasanHint}>
+              {!serverMintaAlasan && shift
+                ? `Jadwal pulang Anda pukul ${shift.jam_pulang.slice(0, 5)}. `
+                : "Anda pulang sebelum jadwal. "}
+              Alasan wajib diisi.
+            </Text>
+            <TextInput
+              style={styles.alasanInput}
+              placeholder="Contoh: ada keperluan keluarga"
+              placeholderTextColor="#999"
+              value={alasan}
+              onChangeText={setAlasan}
+              multiline
+              maxLength={255}
+              textAlignVertical="top"
+            />
+          </View>
+        )}
 
         <View style={styles.footerSpace}>
           {mode === "done" ? (
@@ -461,6 +525,17 @@ const styles = StyleSheet.create({
   },
   disabledBtn: { backgroundColor: "#ccc", shadowOpacity: 0, elevation: 0 },
   submitText: { color: "#fff", fontSize: 16, fontWeight: "bold" },
+  alasanHint: { fontSize: 13, color: COLORS.textSecondary, marginBottom: 10 },
+  alasanInput: {
+    backgroundColor: "#f9f9f9",
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: 8,
+    padding: 12,
+    fontSize: 14,
+    color: COLORS.text,
+    minHeight: 90,
+  },
   doneBox: {
     flexDirection: "row",
     alignItems: "center",
