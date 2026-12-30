@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useState } from "react";
 import {
   StyleSheet,
   Text,
@@ -8,13 +8,14 @@ import {
   StatusBar,
   Dimensions,
   Image,
-  Modal,
   Alert,
 } from "react-native";
 import LinearGradient from "react-native-linear-gradient";
 import Ionicons from "react-native-vector-icons/Ionicons";
 import { initialWindowMetrics } from "react-native-safe-area-context";
+import { useFocusEffect } from "@react-navigation/native";
 import { COLORS } from "../constants/colors";
+import { NewsDetailModal } from "../components/NewsDetailModal";
 
 const TOP_INSET = initialWindowMetrics?.insets.top ?? 47;
 
@@ -25,44 +26,34 @@ import { UserProfile, AbsensiRecord, AbsensiStatistik, InformasiRecord, hasPermi
 
 const { width } = Dimensions.get("window");
 
-// --- DATA DUMMY ---
+// route: null = fitur belum tersedia di aplikasi mobile
 // permission: null = selalu tampil, string = butuh slug tersebut di permissions user
 const MENUS = [
-  { id: 1, title: "Izin",        icon: "document-text-outline", color: "#2F80ED", permission: "izin-menu",               route: "Izin" },
-  { id: 2, title: "Lembur",      icon: "timer-outline",          color: "#F2994A", permission: "absensi-menu",            route: null },
-  { id: 3, title: "Rekap",       icon: "bar-chart-outline",      color: "#27AE60", permission: "absensi.rekap",           route: null },
-  { id: 4, title: "Kelola Izin", icon: "checkmark-done-outline", color: "#EB5757", permission: "izin.admin",              route: "KelolIzin" },
-  { id: 5, title: "Aktivitas",   icon: "clipboard-outline",      color: "#6FCF97", permission: "data-aktivitas",          route: null },
-  { id: 6, title: "Berita",      icon: "newspaper-outline",      color: "#56CCF2", permission: "informasi",               route: null },
-  { id: 7, title: "Slip Gaji",   icon: "wallet-outline",         color: "#BB6BD9", permission: null,                     route: null },
-  { id: 8, title: "Lainnya",     icon: "grid-outline",           color: "#7f8c8d", permission: null,                     route: null },
+  { id: 1, title: "Izin",        icon: "document-text-outline", color: "#2F80ED", permission: "izin-menu",      route: "Izin" },
+  { id: 3, title: "Rekap",       icon: "bar-chart-outline",      color: "#27AE60", permission: "absensi.rekap",  route: null },
+  { id: 4, title: "Kelola Izin", icon: "checkmark-done-outline", color: "#EB5757", permission: "izin.admin",     route: "KelolIzin" },
+  { id: 5, title: "Aktivitas",   icon: "clipboard-outline",      color: "#6FCF97", permission: "data-aktivitas", route: null },
+  { id: 6, title: "Berita",      icon: "newspaper-outline",      color: "#56CCF2", permission: null,             route: "Berita" },
 ];
 
+// Jumlah berita yang tampil di Beranda; sisanya di halaman Berita
+const NEWS_PREVIEW = 5;
 
-// DATA TUGAS (NEW)
-const TASKS = [
-  {
-    id: 1,
-    title: "Approval Lembur",
-    desc: "2 Staff menunggu",
-    icon: "checkmark-done-circle",
-    gradient: ["#2F80ED", "#56CCF2"] as const, // Biru
-  },
-  {
-    id: 2,
-    title: "Upload Bukti",
-    desc: "Sakit tgl 1 Feb",
-    icon: "cloud-upload",
-    gradient: ["#F2994A", "#F2C94C"] as const, // Orange
-  },
-  {
-    id: 3,
-    title: "Update Profil",
-    desc: "Lengkapi alamat",
-    icon: "alert-circle",
-    gradient: ["#EB5757", "#FF5E62"] as const, // Merah
-  },
-];
+type Task = {
+  id: string;
+  title: string;
+  desc: string;
+  icon: string;
+  gradient: string[];
+  onPress: () => void;
+};
+
+// true jika jam shift hari ini sudah selesai. Shift malam (pulang lewat tengah malam) diabaikan.
+const isShiftSelesai = (shift: { jam_masuk: string; jam_pulang: string } | undefined, now: Date) => {
+  if (!shift || shift.jam_pulang <= shift.jam_masuk) return false;
+  const jam = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+  return jam >= shift.jam_pulang.slice(0, 5);
+};
 
 const getInitials = (name: string) =>
   name
@@ -71,20 +62,6 @@ const getInitials = (name: string) =>
     .map((n) => n[0])
     .join("")
     .toUpperCase();
-
-// Bersihkan HTML dari rich text editor jadi teks polos yang rapi
-const stripHtml = (html: string): string =>
-  html
-    .replace(/<\/(p|div|br|li|h[1-6])>/gi, "\n") // tutup blok → baris baru
-    .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<li>/gi, "• ") // list item → bullet
-    .replace(/<[^>]+>/g, "") // hapus sisa tag
-    .replace(/&nbsp;/gi, " ")
-    .replace(/&amp;/gi, "&")
-    .replace(/&lt;/gi, "<")
-    .replace(/&gt;/gi, ">")
-    .replace(/\n{3,}/g, "\n\n") // maks 2 baris kosong
-    .trim();
 
 // Kartu informasi dengan fallback placeholder jika gambar gagal dimuat
 const NewsCard = ({
@@ -159,10 +136,13 @@ export const HomeScreen = ({ navigation }: any) => {
     return `${y}-${m}-${d}`;
   };
 
-  useEffect(() => {
-    fetchUserData();
-    detectTimezone();
-  }, []);
+  // Muat ulang setiap Beranda dibuka lagi, supaya jam absen & tugas tidak basi
+  useFocusEffect(
+    useCallback(() => {
+      fetchUserData();
+      detectTimezone();
+    }, []),
+  );
 
   const detectTimezone = () => {
     const offset = now.getTimezoneOffset() / -60;
@@ -207,7 +187,49 @@ export const HomeScreen = ({ navigation }: any) => {
     }
   };
 
-  const getFirstName = (fullName: string) => fullName.split(" ")[0];
+  // Tugas disusun dari data asli; bagian ini disembunyikan kalau kosong
+  const tasks: Task[] = [];
+  const pendingIzin = user?.pending_izin_count ?? 0;
+  if (pendingIzin > 0 && hasPermission(user, "izin.admin")) {
+    tasks.push({
+      id: "kelola-izin",
+      title: "Persetujuan Izin",
+      desc: `${pendingIzin} izin menunggu`,
+      icon: "checkmark-done-circle",
+      gradient: ["#2F80ED", "#56CCF2"],
+      onPress: () => navigation.navigate("KelolIzin"),
+    });
+  }
+  if (
+    todayAbsen?.jam_masuk &&
+    !todayAbsen.jam_pulang &&
+    isShiftSelesai(user?.pegawai?.shift, now)
+  ) {
+    tasks.push({
+      id: "absen-pulang",
+      title: "Absen Pulang",
+      desc: "Shift sudah selesai",
+      icon: "log-out",
+      gradient: ["#F2994A", "#F2C94C"],
+      onPress: () => navigation.navigate("Attendance"),
+    });
+  }
+  if (user?.pegawai) {
+    const kurang = [
+      !user.pegawai.no_hp && "no. HP",
+      !user.pegawai.alamat && "alamat",
+    ].filter(Boolean);
+    if (kurang.length > 0) {
+      tasks.push({
+        id: "lengkapi-profil",
+        title: "Lengkapi Profil",
+        desc: `Isi ${kurang.join(" dan ")}`,
+        icon: "alert-circle",
+        gradient: ["#EB5757", "#FF5E62"],
+        onPress: () => navigation.navigate("EditProfile", { user }),
+      });
+    }
+  }
 
   return (
     <View style={styles.container}>
@@ -373,71 +395,62 @@ export const HomeScreen = ({ navigation }: any) => {
           </View>
         </View>
 
-        {/* --- NEW SECTION: TASK / TUGAS --- */}
-        <View style={styles.taskWrapper}>
-          <View style={styles.taskHeaderRow}>
-            <Text style={styles.taskHeaderTitle}>
-              Tugas Anda{" "}
-              <Text style={{ color: COLORS.primary, fontSize: 13 }}>
-                ({TASKS.length})
+        {/* TUGAS */}
+        {tasks.length > 0 && (
+          <View style={styles.taskWrapper}>
+            <View style={styles.taskHeaderRow}>
+              <Text style={styles.taskHeaderTitle}>
+                Tugas Anda{" "}
+                <Text style={{ color: COLORS.primary, fontSize: 13 }}>
+                  ({tasks.length})
+                </Text>
               </Text>
-            </Text>
-            <TouchableOpacity>
-              <Text style={styles.seeAllText}>Lihat Semua</Text>
-            </TouchableOpacity>
-          </View>
+            </View>
 
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.taskScroll}
-          >
-            {TASKS.map((task) => (
-              <TouchableOpacity
-                key={task.id}
-                activeOpacity={0.9}
-                onPress={() =>
-                  Alert.alert(
-                    "🚧 Segera Hadir",
-                    `Fitur ${task.title} sedang dalam pengembangan dan akan tersedia di update berikutnya.`,
-                    [{ text: "Mengerti" }]
-                  )
-                }
-              >
-                <LinearGradient
-                  // @ts-ignore
-                  colors={task.gradient}
-                  start={{ x: 0, y: 0 }}
-                  end={{ x: 1, y: 1 }}
-                  style={styles.taskCard}
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.taskScroll}
+            >
+              {tasks.map((task) => (
+                <TouchableOpacity
+                  key={task.id}
+                  activeOpacity={0.9}
+                  onPress={task.onPress}
                 >
-                  <View style={styles.taskIconCircle}>
-                    {/* @ts-ignore */}
+                  <LinearGradient
+                    colors={task.gradient}
+                    start={{ x: 0, y: 0 }}
+                    end={{ x: 1, y: 1 }}
+                    style={styles.taskCard}
+                  >
+                    <View style={styles.taskIconCircle}>
+                      <Ionicons
+                        name={task.icon}
+                        size={22}
+                        color={task.gradient[0]}
+                      />
+                    </View>
+                    <View style={styles.taskTextWrap}>
+                      <Text style={styles.taskTitle} numberOfLines={1}>
+                        {task.title}
+                      </Text>
+                      <Text style={styles.taskDesc} numberOfLines={1}>
+                        {task.desc}
+                      </Text>
+                    </View>
                     <Ionicons
-                      name={task.icon}
-                      size={22}
-                      color={task.gradient[0]}
+                      name="chevron-forward"
+                      size={18}
+                      color="#fff"
+                      style={{ opacity: 0.85 }}
                     />
-                  </View>
-                  <View style={styles.taskTextWrap}>
-                    <Text style={styles.taskTitle} numberOfLines={1}>
-                      {task.title}
-                    </Text>
-                    <Text style={styles.taskDesc} numberOfLines={1}>
-                      {task.desc}
-                    </Text>
-                  </View>
-                  <Ionicons
-                    name="chevron-forward"
-                    size={18}
-                    color="#fff"
-                    style={{ opacity: 0.85 }}
-                  />
-                </LinearGradient>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
-        </View>
+                  </LinearGradient>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </View>
+        )}
 
         {/* MENU CARD */}
         <View style={styles.menuWrapper}>
@@ -496,14 +509,17 @@ export const HomeScreen = ({ navigation }: any) => {
         {newsList.length > 0 && (
           <View style={styles.newsSection}>
             <View style={styles.sectionTitleRow}>
-              <Text style={styles.sectionHeader}>Informasi Terbaru</Text>
+              <Text style={[styles.sectionHeader, { marginBottom: 0 }]}>Informasi Terbaru</Text>
+              <TouchableOpacity onPress={() => navigation.navigate("Berita")} hitSlop={10}>
+                <Text style={styles.seeAllText}>Lihat Semua</Text>
+              </TouchableOpacity>
             </View>
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={styles.newsScroll}
             >
-              {newsList.map((item) => (
+              {newsList.slice(0, NEWS_PREVIEW).map((item) => (
                 <NewsCard
                   key={item.id}
                   item={item}
@@ -523,104 +539,6 @@ export const HomeScreen = ({ navigation }: any) => {
         onClose={() => setSelectedNews(null)}
       />
     </View>
-  );
-};
-
-// Modal detail informasi — bottom sheet estetik
-const NewsDetailModal = ({
-  item,
-  onClose,
-}: {
-  item: InformasiRecord | null;
-  onClose: () => void;
-}) => {
-  const [imgError, setImgError] = useState(false);
-  const [aspect, setAspect] = useState(16 / 9); // rasio default sebelum gambar dimuat
-  const imgUrl = item ? resolveMediaUrl(item.gambar_url) : null;
-
-  useEffect(() => {
-    setImgError(false);
-    setAspect(16 / 9);
-    if (imgUrl) {
-      Image.getSize(
-        imgUrl,
-        (w, h) => {
-          if (h > 0) setAspect(w / h); // tinggi mengikuti rasio asli → gambar tampil penuh
-        },
-        () => setImgError(true)
-      );
-    }
-  }, [imgUrl]);
-
-  if (!item) return null;
-  const showImage = imgUrl && !imgError;
-
-  return (
-    <Modal
-      visible={!!item}
-      transparent
-      animationType="slide"
-      onRequestClose={onClose}
-      onShow={() => setImgError(false)}
-    >
-      <View style={styles.modalBackdrop}>
-        <TouchableOpacity
-          style={styles.modalBackdropTouch}
-          activeOpacity={1}
-          onPress={onClose}
-        />
-        <View style={styles.modalSheet}>
-          {/* Handle bar */}
-          <View style={styles.modalHandle} />
-
-          <ScrollView showsVerticalScrollIndicator={false}>
-            {/* Gambar header */}
-            {showImage ? (
-              <Image
-                source={{ uri: imgUrl }}
-                style={[styles.modalImage, { aspectRatio: aspect }]}
-                resizeMode="contain"
-                onError={() => setImgError(true)}
-              />
-            ) : (
-              <View style={[styles.modalImage, styles.modalImagePlaceholder, { height: 190 }]}>
-                <Ionicons name="newspaper-outline" size={48} color="#fff" />
-              </View>
-            )}
-
-            <View style={styles.modalBody}>
-              <View style={styles.modalTagRow}>
-                <View style={styles.modalTag}>
-                  <Text style={styles.modalTagText}>Informasi</Text>
-                </View>
-                <View style={styles.modalMetaRow}>
-                  <Ionicons name="time-outline" size={13} color="#999" />
-                  <Text style={styles.modalMetaText}>{item.created_at_human}</Text>
-                </View>
-              </View>
-
-              <Text style={styles.modalTitle}>{item.judul}</Text>
-
-              <View style={styles.modalAuthorRow}>
-                <Ionicons name="person-circle-outline" size={16} color={COLORS.primary} />
-                <Text style={styles.modalAuthor}>{item.created_by}</Text>
-              </View>
-
-              <View style={styles.modalDivider} />
-
-              <Text style={styles.modalContent}>{stripHtml(item.isi)}</Text>
-
-              <View style={{ height: 20 }} />
-            </View>
-          </ScrollView>
-
-          {/* Tombol tutup */}
-          <TouchableOpacity style={styles.modalCloseBtn} onPress={onClose} activeOpacity={0.85}>
-            <Text style={styles.modalCloseText}>Tutup</Text>
-          </TouchableOpacity>
-        </View>
-      </View>
-    </Modal>
   );
 };
 
@@ -955,84 +873,4 @@ const styles = StyleSheet.create({
   },
   newsFooter: { flexDirection: "row", alignItems: "center" },
   newsDate: { fontSize: 11, color: "#888", marginLeft: 5 },
-
-  // MODAL DETAIL INFORMASI
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: "rgba(0,0,0,0.5)",
-    justifyContent: "flex-end",
-  },
-  modalBackdropTouch: { flex: 1 },
-  modalSheet: {
-    backgroundColor: COLORS.white,
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    maxHeight: "85%",
-    overflow: "hidden",
-    paddingBottom: 16,
-  },
-  modalHandle: {
-    width: 44,
-    height: 5,
-    borderRadius: 3,
-    backgroundColor: "#ddd",
-    alignSelf: "center",
-    marginTop: 10,
-    marginBottom: 4,
-    zIndex: 2,
-  },
-  modalImage: {
-    width: "100%",
-    backgroundColor: "#eee",
-  },
-  modalImagePlaceholder: {
-    backgroundColor: COLORS.primary,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  modalBody: { paddingHorizontal: 22, paddingTop: 18 },
-  modalTagRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 12,
-  },
-  modalTag: {
-    backgroundColor: COLORS.primary + "15",
-    paddingHorizontal: 12,
-    paddingVertical: 5,
-    borderRadius: 20,
-  },
-  modalTagText: { fontSize: 11, fontWeight: "bold", color: COLORS.primary },
-  modalMetaRow: { flexDirection: "row", alignItems: "center", gap: 4 },
-  modalMetaText: { fontSize: 12, color: "#999" },
-  modalTitle: {
-    fontSize: 21,
-    fontWeight: "bold",
-    color: COLORS.text,
-    lineHeight: 28,
-    marginBottom: 10,
-  },
-  modalAuthorRow: { flexDirection: "row", alignItems: "center", gap: 5 },
-  modalAuthor: { fontSize: 13, color: COLORS.textSecondary, fontWeight: "500" },
-  modalDivider: {
-    height: 1,
-    backgroundColor: "#f0f0f0",
-    marginVertical: 16,
-  },
-  modalContent: {
-    fontSize: 15,
-    color: "#444",
-    lineHeight: 24,
-  },
-  modalCloseBtn: {
-    marginHorizontal: 22,
-    marginTop: 12,
-    height: 50,
-    borderRadius: 14,
-    backgroundColor: COLORS.primary,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  modalCloseText: { color: "#fff", fontSize: 15, fontWeight: "bold" },
 });

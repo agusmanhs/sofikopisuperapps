@@ -188,8 +188,8 @@ export const authService = {
     return result;
   },
 
-  getInformasi: async (token: string): Promise<InformasiResponse> => {
-    const response = await fetch(`${API_BASE_URL}/informasi`, {
+  getInformasi: async (token: string, page = 1): Promise<InformasiResponse> => {
+    const response = await fetch(`${API_BASE_URL}/informasi?page=${page}`, {
       headers: {
         "Content-Type": "application/json",
         Accept: "application/json",

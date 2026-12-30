@@ -8,6 +8,7 @@ import { AttendanceScreen } from "../screens/AttendanceScreen";
 import { EditProfileScreen } from "../screens/EditProfileScreen";
 import { IzinScreen } from "../screens/IzinScreen";
 import { KelolIzinScreen } from "../screens/KelolIzinScreen";
+import { BeritaScreen } from "../screens/BeritaScreen";
 import { ChangePasswordScreen } from "../screens/ChangePasswordScreen";
 import { UserProfile } from "../types/api";
 
@@ -19,6 +20,7 @@ export type RootStackParamList = {
   EditProfile: { user: UserProfile; onSaved?: () => void };
   Izin: undefined;
   KelolIzin: undefined;
+  Berita: undefined;
   ChangePassword: undefined;
 };
 
@@ -61,6 +63,11 @@ export const AppNavigator = () => {
         <Stack.Screen
           name="KelolIzin"
           component={KelolIzinScreen}
+          options={{ headerShown: false }}
+        />
+        <Stack.Screen
+          name="Berita"
+          component={BeritaScreen}
           options={{ headerShown: false }}
         />
         <Stack.Screen
