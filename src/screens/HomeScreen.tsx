@@ -30,7 +30,7 @@ const { width } = Dimensions.get("window");
 // permission: null = selalu tampil, string = butuh slug tersebut di permissions user
 const MENUS = [
   { id: 1, title: "Izin",        icon: "document-text-outline", color: "#2F80ED", permission: "izin-menu",      route: "Izin" },
-  { id: 3, title: "Rekap",       icon: "bar-chart-outline",      color: "#27AE60", permission: "absensi.rekap",  route: null },
+  { id: 3, title: "Rekap",       icon: "bar-chart-outline",      color: "#27AE60", permission: "absensi.rekap",  route: "Rekap" },
   { id: 4, title: "Kelola Izin", icon: "checkmark-done-outline", color: "#EB5757", permission: "izin.admin",     route: "KelolIzin" },
   { id: 5, title: "Aktivitas",   icon: "clipboard-outline",      color: "#6FCF97", permission: "data-aktivitas", route: null },
   { id: 6, title: "Berita",      icon: "newspaper-outline",      color: "#56CCF2", permission: null,             route: "Berita" },

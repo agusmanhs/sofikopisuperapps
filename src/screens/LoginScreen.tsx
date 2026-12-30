@@ -41,7 +41,9 @@ export const LoginScreen = ({ navigation }: any) => {
         // Simpan token yang benar (response.data.access_token)
         await tokenService.saveToken(response.data.access_token);
 
-        Alert.alert("Berhasil", "Login sukses! Selamat datang.");
+        const { user } = response.data;
+        const nama = user?.pegawai?.nama_lengkap || user?.name;
+        Alert.alert("Berhasil", nama ? `Selamat datang, ${nama}!` : "Selamat datang!");
 
         // Pindah ke Main Screen
         navigation.replace("Main");

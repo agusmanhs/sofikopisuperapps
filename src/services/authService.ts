@@ -1,4 +1,4 @@
-import { LoginRequest, LoginResponse, ProfileResponse, HistoryResponse, UpdateProfileRequest, UpdateProfileResponse, StatistikResponse, JenisIzinResponse, IzinListResponse, CreateIzinRequest, CreateIzinResponse, AdminIzinListResponse, InformasiResponse } from "../types/api";
+import { LoginRequest, LoginResponse, ProfileResponse, HistoryResponse, UpdateProfileRequest, UpdateProfileResponse, StatistikResponse, JenisIzinResponse, IzinListResponse, CreateIzinRequest, CreateIzinResponse, AdminIzinListResponse, InformasiResponse, RekapResponse, RekapDetailResponse } from "../types/api";
 
 const API_BASE_URL = "https://absensi.sofikopi.id/api";
 
@@ -222,6 +222,25 @@ export const authService = {
     } catch (error) {
       throw error;
     }
+  },
+
+  getRekap: async (token: string, bulan: number, tahun: number): Promise<RekapResponse> => {
+    const response = await fetch(`${API_BASE_URL}/absensi/rekap?bulan=${bulan}&tahun=${tahun}`, {
+      headers: { Accept: "application/json", Authorization: `Bearer ${token}` },
+    });
+    if (response.status === 404) throw new Error("Fitur rekap belum tersedia di server.");
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.message || "Gagal mengambil rekap");
+    return result;
+  },
+
+  getRekapDetail: async (token: string, pegawaiId: number, bulan: number, tahun: number): Promise<RekapDetailResponse> => {
+    const response = await fetch(`${API_BASE_URL}/absensi/rekap/${pegawaiId}?bulan=${bulan}&tahun=${tahun}`, {
+      headers: { Accept: "application/json", Authorization: `Bearer ${token}` },
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.message || "Gagal mengambil rincian rekap");
+    return result;
   },
 
   getAdminIzinList: async (token: string, status = "Pending"): Promise<AdminIzinListResponse> => {

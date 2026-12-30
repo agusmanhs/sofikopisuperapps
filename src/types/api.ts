@@ -202,6 +202,44 @@ export interface AdminIzinListResponse {
   data: AdminIzinRecord[];
 }
 
+// ── Rekap Absensi (Admin/HRD) ──
+export interface RekapPegawai {
+  id: number;
+  nama: string;
+  nip: string | null;
+  jabatan: string | null;
+  divisi: string | null;
+  foto_url: string | null;
+  hadir: number;
+  terlambat: number;
+  izin: number;
+  alfa: number;
+  total_hari_kerja: number;
+  total_menit_kerja: number;
+  persentase: number;
+}
+
+export interface RekapHarian {
+  tanggal: string; // YYYY-MM-DD
+  status: string;
+  jam_masuk: string | null;
+  jam_pulang: string | null;
+  durasi_kerja: string;
+  dihitung_alpha: boolean; // bisa true walau ada jam masuk (lupa absen pulang)
+}
+
+export interface RekapResponse {
+  success: boolean;
+  message: string;
+  data: { bulan: number; tahun: number; pegawai: RekapPegawai[] };
+}
+
+export interface RekapDetailResponse {
+  success: boolean;
+  message: string;
+  data: { bulan: number; tahun: number; pegawai: RekapPegawai; harian: RekapHarian[] };
+}
+
 // ── Informasi (Berita) ──
 export interface InformasiRecord {
   id: number;

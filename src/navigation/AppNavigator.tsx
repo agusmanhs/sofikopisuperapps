@@ -9,6 +9,8 @@ import { EditProfileScreen } from "../screens/EditProfileScreen";
 import { IzinScreen } from "../screens/IzinScreen";
 import { KelolIzinScreen } from "../screens/KelolIzinScreen";
 import { BeritaScreen } from "../screens/BeritaScreen";
+import { RekapScreen } from "../screens/RekapScreen";
+import { RekapDetailScreen } from "../screens/RekapDetailScreen";
 import { ChangePasswordScreen } from "../screens/ChangePasswordScreen";
 import { UserProfile } from "../types/api";
 
@@ -21,6 +23,8 @@ export type RootStackParamList = {
   Izin: undefined;
   KelolIzin: undefined;
   Berita: undefined;
+  Rekap: undefined;
+  RekapDetail: { pegawaiId: number; nama: string; bulan: number; tahun: number };
   ChangePassword: undefined;
 };
 
@@ -68,6 +72,16 @@ export const AppNavigator = () => {
         <Stack.Screen
           name="Berita"
           component={BeritaScreen}
+          options={{ headerShown: false }}
+        />
+        <Stack.Screen
+          name="Rekap"
+          component={RekapScreen}
+          options={{ headerShown: false }}
+        />
+        <Stack.Screen
+          name="RekapDetail"
+          component={RekapDetailScreen}
           options={{ headerShown: false }}
         />
         <Stack.Screen
