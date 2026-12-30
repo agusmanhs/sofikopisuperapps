@@ -12,15 +12,18 @@ import {
   Image,
   Dimensions,
   StatusBar,
+  Alert,
 } from "react-native";
 import Ionicons from "react-native-vector-icons/Ionicons";
 import { COLORS } from "../constants/colors";
 import { AppHeader } from "../components/AppHeader";
 import { tokenService } from "../services/tokenService";
-import { authService } from "../services/authService";
+import { authService, resolveMediaUrl } from "../services/authService";
 import { AbsensiRecord } from "../types/api";
 
-const { width, height } = Dimensions.get("window");
+const { width } = Dimensions.get("window");
+// Dibatasi 380 agar popup foto tetap muat di iPad (termasuk landscape)
+const FRAME_WIDTH = Math.min(width * 0.85, 380);
 
 // Interface State
 interface PhotoPreview {
@@ -35,6 +38,12 @@ export const HistoryScreen = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [selectedPhoto, setSelectedPhoto] = useState<PhotoPreview | null>(null);
+  const [photoStatus, setPhotoStatus] = useState<"loading" | "loaded" | "error">("loading");
+
+  const openPhoto = (photo: PhotoPreview) => {
+    setPhotoStatus("loading");
+    setSelectedPhoto(photo);
+  };
 
   useEffect(() => {
     fetchHistory();
@@ -81,25 +90,34 @@ export const HistoryScreen = () => {
     type,
     item,
   }: {
-    url: string;
+    url: string | null;
     type: "Masuk" | "Pulang";
     item: AbsensiRecord;
   }) => {
-    if (!url) return null;
+    const time = type === "Masuk" ? item.jam_masuk : item.jam_pulang;
+    if (!time) return null; // belum absen / izin → tidak ada foto
+
+    const photoUrl = resolveMediaUrl(url);
     return (
       <TouchableOpacity
-        style={styles.photoButton}
+        style={[styles.photoButton, !photoUrl && styles.photoButtonEmpty]}
+        hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+        accessibilityRole="button"
+        accessibilityLabel={`Lihat foto absen ${type.toLowerCase()}`}
         onPress={() =>
-          setSelectedPhoto({
-            url: url,
-            type: type,
-            date: item.tanggal,
-            time: type === "Masuk" ? item.jam_masuk : item.jam_pulang,
-          })
+          photoUrl
+            ? openPhoto({ url: photoUrl, type, date: item.tanggal, time })
+            : Alert.alert(
+                "Foto tidak tersedia",
+                `Tidak ada foto absen ${type.toLowerCase()} untuk tanggal ini.`
+              )
         }
       >
-        <Ionicons name="camera" size={14} color={COLORS.primary} />
-        <Text style={styles.photoButtonText}>Lihat</Text>
+        <Ionicons
+          name={photoUrl ? "image" : "image-outline"}
+          size={20}
+          color={photoUrl ? COLORS.primary : COLORS.textSecondary}
+        />
       </TouchableOpacity>
     );
   };
@@ -201,7 +219,12 @@ export const HistoryScreen = () => {
       <AppHeader title="Riwayat Absensi" />
 
       {/* --- MODAL FOTO --- */}
-      <Modal visible={!!selectedPhoto} transparent={true} animationType="fade">
+      <Modal
+        visible={!!selectedPhoto}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => setSelectedPhoto(null)}
+      >
         <View style={styles.modalContainer}>
           <TouchableOpacity
             style={styles.closeArea}
@@ -215,11 +238,26 @@ export const HistoryScreen = () => {
               </Text>
             </View>
             {selectedPhoto && (
-              <Image
-                source={{ uri: selectedPhoto.url }}
-                style={styles.frameImage}
-                resizeMode="cover"
-              />
+              <View style={styles.frameImage}>
+                {photoStatus !== "error" && (
+                  <Image
+                    source={{ uri: selectedPhoto.url }}
+                    style={StyleSheet.absoluteFill}
+                    resizeMode="contain"
+                    onLoad={() => setPhotoStatus("loaded")}
+                    onError={() => setPhotoStatus("error")}
+                  />
+                )}
+                {photoStatus === "loading" && (
+                  <ActivityIndicator size="large" color={COLORS.primary} />
+                )}
+                {photoStatus === "error" && (
+                  <>
+                    <Ionicons name="image-outline" size={48} color="#bbb" />
+                    <Text style={styles.photoErrorText}>Foto gagal dimuat</Text>
+                  </>
+                )}
+              </View>
             )}
             <View style={styles.frameFooter}>
               <View>
@@ -348,21 +386,17 @@ const styles = StyleSheet.create({
   },
 
   photoButton: {
-    flexDirection: "row",
+    width: 36,
+    height: 36,
     alignItems: "center",
+    justifyContent: "center",
     backgroundColor: COLORS.primary + "10",
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 8,
+    borderRadius: 10,
     borderWidth: 1,
     borderColor: COLORS.primary + "30",
   },
-  photoButtonText: {
-    fontSize: 10,
-    color: COLORS.primary,
-    fontWeight: "bold",
-    marginLeft: 4,
-  },
+  photoButtonEmpty: { backgroundColor: "#f5f5f5", borderColor: "#e5e5e5" },
+  photoErrorText: { marginTop: 8, fontSize: 12, color: COLORS.textSecondary },
 
   cardFooter: {
     marginTop: 5,
@@ -393,7 +427,7 @@ const styles = StyleSheet.create({
   },
   closeArea: { ...StyleSheet.absoluteFillObject, zIndex: 1 },
   polaroidFrame: {
-    width: width * 0.85,
+    width: FRAME_WIDTH,
     backgroundColor: "#fff",
     borderRadius: 16,
     padding: 15,
@@ -422,8 +456,11 @@ const styles = StyleSheet.create({
   },
   frameImage: {
     width: "100%",
-    height: width * 0.85 * 1.2,
+    height: FRAME_WIDTH * 1.2,
     borderRadius: 8,
+    overflow: "hidden",
+    alignItems: "center",
+    justifyContent: "center",
     backgroundColor: "#f0f0f0",
   },
   frameFooter: {

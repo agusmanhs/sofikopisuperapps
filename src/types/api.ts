@@ -156,8 +156,8 @@ export interface AbsensiRecord {
   jam_pulang: string;
   status: string; // "Terlambat"
   durasi_kerja: string;
-  foto_masuk_url: string;
-  foto_pulang_url: string;
+  foto_masuk_url: string | null;
+  foto_pulang_url: string | null;
   lokasi_masuk: string;
   lokasi_pulang: string;
 }
